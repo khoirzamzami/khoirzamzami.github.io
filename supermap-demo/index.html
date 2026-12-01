@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SuperMap iClient × Leaflet – WebGIS Demo | Maulana Khoir Zamzami</title>
+<meta name="description" content="WebGIS demo using SuperMap iClient for Leaflet: iServer map service, spatial & SQL queries, and server-side measurement.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@supermapgis/iclient-leaflet@12.1.5/dist/iclient-leaflet.min.css">
+<style>
+  :root {
+    --bg: #0b1a2e;
+    --panel: #ffffff;
+    --ink: #1b2430;
+    --muted: #5b6676;
+    --line: #dde3ea;
+    --accent: #0a66c2;
+    --accent-ink: #ffffff;
+    --ok: #1a7f37;
+    --err: #c62828;
+    --radius: 10px;
+    --panel-w: 360px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    display: grid;
+    grid-template-rows: auto 1fr;
+    overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; color: #fff; background: var(--bg);
+    border-bottom: 1px solid #1d3354;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .by { font-size: 12px; color: #a9b8cc; }
+  header .by a { color: #8cc4ff; }
+  #panelToggle {
+    display: none; margin-left: auto;
+    background: var(--accent); color: var(--accent-ink);
+    border: 0; border-radius: 8px; padding: 8px 12px; font: inherit; min-height: 40px; white-space: nowrap;
+  }
+  main { position: relative; display: grid; grid-template-columns: var(--panel-w) 1fr; min-height: 0; }
+  #map { height: 100%; width: 100%; background: #dfeaf5; }
+  aside {
+    background: var(--panel); overflow-y: auto; border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  .tabs button {
+    border: 0; background: none; padding: 12px 4px; font: inherit; font-weight: 600;
+    color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer; min-height: 44px;
+  }
+  .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .tabs button:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visible, li:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  section.pane { padding: 14px 16px; display: none; }
+  section.pane.active { display: block; }
+  .pane h2 { font-size: 14px; margin: 0 0 6px; }
+  .pane p.hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+  input[type="text"], select {
+    width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; min-height: 44px;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn {
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+    border-radius: 8px; padding: 9px 14px; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px;
+  }
+  .btn.secondary { background: #fff; color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chip {
+    border: 1px solid var(--line); background: #f4f7fb; border-radius: 999px;
+    padding: 6px 10px; font: 12px/1.2 ui-monospace, Consolas, monospace; cursor: pointer; min-height: 32px;
+  }
+  .measure-out { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: none; }
+  .measure-out.show { display: block; }
+  .measure-out dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+  .measure-out dt { color: var(--muted); }
+  .measure-out dd { margin: 0; font-weight: 600; text-align: right; }
+  #status {
+    margin: 0 16px; padding: 8px 10px; border-radius: 8px; font-size: 13px; display: none;
+  }
+  #status.show { display: block; }
+  #status.info { background: #eef5ff; color: #0b4a8b; }
+  #status.ok { background: #eaf7ee; color: var(--ok); }
+  #status.err { background: #fdecec; color: var(--err); }
+  .results { padding: 12px 16px 20px; border-top: 1px solid var(--line); margin-top: 12px; }
+  .results h3 { font-size: 13px; margin: 0 0 8px; display: flex; justify-content: space-between; }
+  .results ul { list-style: none; margin: 0; padding: 0; }
+  .results li {
+    padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; cursor: pointer;
+    display: flex; justify-content: space-between; gap: 8px; min-height: 44px; align-items: center;
+  }
+  .results li:hover { background: #f4f7fb; }
+  .results li .name { font-weight: 600; }
+  .results li .meta { color: var(--muted); font-size: 12px; text-align: right; }
+  .empty { color: var(--muted); font-size: 13px; }
+  .legend { font-size: 12px; color: var(--muted); padding: 0 16px 16px; }
+  .legend code { font-size: 11px; }
+  .leaflet-popup-content table { border-collapse: collapse; font-size: 12px; }
+  .leaflet-popup-content td { padding: 2px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+  .leaflet-popup-content td:first-child { color: var(--muted); }
+  .measuring #map { cursor: crosshair; }
+
+  @media (max-width: 768px) {
+    #panelToggle { display: inline-block; }
+    main { grid-template-columns: 1fr; }
+    aside {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 1100;
+      max-height: 55%; border-right: 0; border-top: 1px solid var(--line);
+      border-radius: 14px 14px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.18);
+      transform: translateY(0); transition: transform .25s ease;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    aside.collapsed { transform: translateY(calc(100% - 52px)); }
+    aside::before {
+      content: ""; display: block; width: 40px; height: 4px; border-radius: 4px; background: #c9d2dc; margin: 8px auto 0;
+    }
+    header .by { display: none; }
+    header h1 { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>SuperMap iClient × Leaflet – WebGIS Demo</h1>
+    <div class="by">by <a href="https://khoirzamzami.github.io" rel="noopener">Maulana Khoir Zamzami</a> · data: SuperMap iServer public demo (World)</div>
+  </div>
+  <button id="panelToggle" type="button" aria-controls="panel" aria-expanded="true">Hide panel</button>
+</header>
+
+<main>
+  <aside id="panel" aria-label="Tools">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-view" aria-selected="true" aria-controls="pane-view">Spatial</button>
+      <button role="tab" id="tab-sql" aria-selected="false" aria-controls="pane-sql">SQL</button>
+      <button role="tab" id="tab-measure" aria-selected="false" aria-controls="pane-measure">Measure</button>
+    </div>
+
+    <section class="pane active" id="pane-view" role="tabpanel" aria-labelledby="tab-view">
+      <h2>Query by map extent</h2>
+      <p class="hint">Finds capital cities inside the current map view using <code>FeatureService.getFeaturesByBounds</code> on iServer. Pan/zoom first, then run.</p>
+      <div class="row">
+        <button class="btn" id="btnBounds" type="button">Query current view</button>
+        <button class="btn secondary" id="btnIndo" type="button">Zoom to Southeast Asia</button>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-sql" role="tabpanel" aria-labelledby="tab-sql">
+      <h2>Attribute (SQL) query</h2>
+      <p class="hint">Sends an attribute filter to the <code>World:Capitals</code> dataset via <code>FeatureService.getFeaturesBySQL</code>. English names are in <code>COUNTRY_EN</code> / <code>CAPITAL_EN</code>. Press Enter or tap Run.</p>
+      <label for="sqlInput">Attribute filter</label>
+      <input type="text" id="sqlInput" value="CAP_POP &gt; 5000000" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <div class="chips" aria-label="Examples">
+        <button class="chip" type="button" data-sql="CAP_POP &gt; 5000000">CAP_POP &gt; 5000000</button>
+        <button class="chip" type="button" data-sql="COUNTRY_EN = 'Indonesia'">COUNTRY_EN = 'Indonesia'</button>
+        <button class="chip" type="button" data-sql="SMID &lt; 20">SMID &lt; 20</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnSql" type="button">Run query</button>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-measure" role="tabpanel" aria-labelledby="tab-measure">
+      <h2>Server-side measurement</h2>
+      <p class="hint">Click/tap the map to add vertices, then Finish. The result from <code>MeasureService</code> is cross-checked against a client-side geodesic calculation. <kbd>Esc</kbd> cancels.</p>
+      <label for="measureMode">Mode</label>
+      <select id="measureMode">
+        <option value="distance">Distance (polyline)</option>
+        <option value="area">Area (polygon)</option>
+      </select>
+      <div class="row">
+        <button class="btn" id="btnMeasureStart" type="button">Start</button>
+        <button class="btn" id="btnMeasureFinish" type="button" disabled>Finish</button>
+        <button class="btn secondary" id="btnMeasureUndo" type="button" disabled>Undo</button>
+        <button class="btn secondary" id="btnMeasureClear" type="button">Clear</button>
+      </div>
+      <div class="measure-out" id="measureOut" aria-live="polite">
+        <dl>
+          <dt>Vertices</dt><dd id="mVertices">0</dd>
+          <dt>iServer result</dt><dd id="mServer">–</dd>
+          <dt>Client geodesic</dt><dd id="mClient">–</dd>
+          <dt>Difference</dt><dd id="mDiff">–</dd>
+        </dl>
+      </div>
+    </section>
+
+    <div id="status" role="status" aria-live="polite"></div>
+
+    <div class="results">
+      <h3><span>Results</span><span id="resultCount">0</span></h3>
+      <ul id="resultList"><li class="empty" style="border:0;cursor:default">No query yet.</li></ul>
+    </div>
+
+    <p class="legend">Stack: Leaflet 1.9.4 · SuperMap iClient for Leaflet 12.1.5 · iServer REST map &amp; data services (EPSG:4326), JSONP transport. Services used: <code>TiledMapLayer</code>, <code>FeatureService</code>, <code>MeasureService</code>.</p>
+  </aside>
+
+  <div id="map" aria-label="Map"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supermapgis/iclient-leaflet@12.1.5/dist/iclient-leaflet.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // Map service: base tiles + server-side measurement
+  var SERVICE_URL = "https://iserver.supermap.io/iserver/services/map-world/rest/maps/World";
+  // Data service: feature queries (faster and less congested than querying the map service)
+  var DATA_URL = "https://iserver.supermap.io/iserver/services/data-world/rest/data";
+  var DATASET = "World:Capitals";
+  var MAX_FEATURES = 500;
+  var REQUEST_TIMEOUT_MS = 20000;
+
+  // The public iServer does not send CORS headers to third-party origins (e.g. github.io),
+  // so route iClient requests through JSONP, which iServer supports natively.
+  if (window.SuperMap && typeof window.SuperMap.setCORS === "function") window.SuperMap.setCORS(false);
+
+  /* ---------- Utilities ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function setStatus(message, type) {
+    var el = $("status");
+    el.textContent = message || "";
+    el.className = message ? "show " + (type || "info") : "";
+  }
+
+  function withTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error("Request timed out after " + ms / 1000 + " s")); }, ms);
+      })
+    ]);
+  }
+
+  // Normalises iClient service responses and surfaces server-side errors
+  function unwrap(serviceResult) {
+    if (!serviceResult) throw new Error("Empty response from server");
+    if (serviceResult.error) {
+      var e = serviceResult.error;
+      throw new Error(e.errorMsg || e.message || ("Server error " + (e.code || "")));
+    }
+    if (serviceResult.type === "processFailed") throw new Error("Server failed to process the request");
+    if (!serviceResult.result) throw new Error("Server returned no result");
+    return serviceResult.result;
+  }
+
+  function formatNumber(n, digits) {
+    return Number(n).toLocaleString("en-US", { maximumFractionDigits: digits == null ? 0 : digits });
+  }
+
+  function formatLength(m) {
+    return m >= 1000 ? formatNumber(m / 1000, 2) + " km" : formatNumber(m, 1) + " m";
+  }
+
+  function formatArea(m2) {
+    return m2 >= 1e6 ? formatNumber(m2 / 1e6, 2) + " km²" : formatNumber(m2, 0) + " m²";
+  }
+
+  /* ---------- Map ---------- */
+  var map = L.map("map", {
+    crs: L.CRS.EPSG4326,
+    center: [-2.5, 118],
+    zoom: 4,
+    minZoom: 1,
+    maxZoom: 18,
+    preferCanvas: true,
+    tap: true
+  });
+
+  var baseLayer = new L.supermap.TiledMapLayer(SERVICE_URL);
+  baseLayer.on("tileerror", function () {
+    setStatus("Some map tiles failed to load. The SuperMap demo server may be busy; try again shortly.", "err");
+  });
+  baseLayer.addTo(map);
+  L.control.scale({ imperial: false }).addTo(map);
+
+  var resultLayer = L.layerGroup().addTo(map);
+  var resultIndex = [];
+
+  /* ---------- Results ---------- */
+  function propsOf(feature) { return (feature && feature.properties) || {}; }
+
+  function pick(props, keys) {
+    for (var i = 0; i < keys.length; i++) {
+      if (props[keys[i]] != null && props[keys[i]] !== "") return props[keys[i]];
+    }
+    return null;
+  }
+
+  function popupHtml(props) {
+    var preferred = ["CAPITAL_EN", "COUNTRY_EN", "CAPITAL_LO", "CAP_POP", "SMID", "SmID"];
+    var rows = [];
+    preferred.forEach(function (k) {
+      if (props[k] != null) {
+        var v = k === "CAP_POP" ? formatNumber(props[k]) : props[k];
+        rows.push("<tr><td>" + escapeHtml(k) + "</td><td>" + escapeHtml(v) + "</td></tr>");
+      }
+    });
+    return "<table>" + rows.join("") + "</table>";
+  }
+
+  function renderResults(featureCollection, label) {
+    resultLayer.clearLayers();
+    resultIndex = [];
+    var features = (featureCollection && featureCollection.features) || [];
+    var list = $("resultList");
+    list.innerHTML = "";
+    $("resultCount").textContent = String(features.length);
+
+    if (!features.length) {
+      list.innerHTML = '<li class="empty" style="border:0;cursor:default">No features found.</li>';
+      setStatus(label + ": 0 features found.", "info");
+      return;
+    }
+
+    var geo = L.geoJSON(featureCollection, {
+      pointToLayer: function (feature, latlng) {
+        return L.circleMarker(latlng, { radius: 7, color: "#ffffff", weight: 2, fillColor: "#d6336c", fillOpacity: 0.9 });
+      },
+      onEachFeature: function (feature, layer) {
+        layer.bindPopup(popupHtml(propsOf(feature)));
+        resultIndex.push({ feature: feature, layer: layer });
+      }
+    }).addTo(resultLayer);
+
+    resultIndex.forEach(function (item, i) {
+      var p = propsOf(item.feature);
+      var name = pick(p, ["CAPITAL_EN", "CAPITAL_LO", "CAPITAL", "NAME"]) || ("Feature " + (i + 1));
+      var country = pick(p, ["COUNTRY_EN", "COUNTRY"]) || "";
+      var pop = pick(p, ["CAP_POP"]);
+      var li = document.createElement("li");
+      li.tabIndex = 0;
+      li.innerHTML = '<span class="name">' + escapeHtml(name) + '</span><span class="meta">' +
+        escapeHtml(country) + (pop != null ? "<br>pop. " + escapeHtml(formatNumber(pop)) : "") + "</span>";
+      var focus = function () {
+        var ll = item.layer.getLatLng ? item.layer.getLatLng() : item.layer.getBounds().getCenter();
+        map.setView(ll, Math.max(map.getZoom(), 6));
+        item.layer.openPopup();
+        if (window.matchMedia("(max-width: 768px)").matches) collapsePanel(true);
+      };
+      li.addEventListener("click", focus);
+      li.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focus(); } });
+      list.appendChild(li);
+    });
+
+    var bounds = geo.getBounds();
+    if (bounds.isValid() && label === "SQL query") map.fitBounds(bounds.pad(0.3), { maxZoom: 6 });
+    setStatus(label + ": " + features.length + " feature(s) found.", "ok");
+  }
+
+  // FeatureService returns a GeoJSON FeatureCollection in result.features
+  function featuresOf(result) {
+    return (result && result.features) || null;
+  }
+
+  /* ---------- Query: by map extent ---------- */
+  function queryByView() {
+    var btn = $("btnBounds");
+    btn.disabled = true;
+    setStatus("Querying capitals in current view…", "info");
+    var param = new L.supermap.GetFeaturesByBoundsParameters({
+      datasetNames: [DATASET],
+      bounds: map.getBounds(),
+      toIndex: MAX_FEATURES - 1
+    });
+    withTimeout(new L.supermap.FeatureService(DATA_URL).getFeaturesByBounds(param), REQUEST_TIMEOUT_MS)
+      .then(function (sr) { renderResults(featuresOf(unwrap(sr)), "Extent query"); })
+      .catch(function (err) { setStatus("Extent query failed: " + err.message, "err"); })
+      .then(function () { btn.disabled = false; });
+  }
+
+  /* ---------- Query: SQL ---------- */
+  function queryBySql() {
+    var filter = $("sqlInput").value.trim();
+    if (!filter) { setStatus("Enter an attribute filter first, e.g. CAP_POP > 5000000", "err"); return; }
+    var btn = $("btnSql");
+    btn.disabled = true;
+    setStatus("Running: " + filter, "info");
+    var param = new L.supermap.GetFeaturesBySQLParameters({
+      queryParameter: { name: "Capitals@World", attributeFilter: filter },
+      datasetNames: [DATASET],
+      toIndex: MAX_FEATURES - 1
+    });
+    withTimeout(new L.supermap.FeatureService(DATA_URL).getFeaturesBySQL(param), REQUEST_TIMEOUT_MS)
+      .then(function (sr) { renderResults(featuresOf(unwrap(sr)), "SQL query"); })
+      .catch(function (err) { setStatus("SQL query failed: " + err.message + " (check field names and syntax)", "err"); })
+      .then(function () { btn.disabled = false; });
+  }
+
+  /* ---------- Measurement ---------- */
+  var measure = { active: false, points: [], shape: null, vertexLayer: L.layerGroup().addTo(map) };
+
+  // Geodesic polygon area on a sphere (same approach as the GeoJSON area spec implementations)
+  function geodesicArea(latlngs) {
+    var R = 6378137, area = 0, n = latlngs.length, rad = Math.PI / 180;
+    if (n < 3) return 0;
+    for (var i = 0; i < n; i++) {
+      var p1 = latlngs[i], p2 = latlngs[(i + 1) % n];
+      area += (p2.lng - p1.lng) * rad * (2 + Math.sin(p1.lat * rad) + Math.sin(p2.lat * rad));
+    }
+    return Math.abs(area * R * R / 2);
+  }
+
+  function geodesicLength(latlngs) {
+    var total = 0;
+    for (var i = 1; i < latlngs.length; i++) total += L.CRS.Earth.distance(latlngs[i - 1], latlngs[i]);
+    return total;
+  }
+
+  function redrawMeasure() {
+    var mode = $("measureMode").value;
+    if (measure.shape) map.removeLayer(measure.shape);
+    measure.vertexLayer.clearLayers();
+    measure.points.forEach(function (ll) {
+      L.circleMarker(ll, { radius: 5, color: "#0a66c2", weight: 2, fillColor: "#fff", fillOpacity: 1 }).addTo(measure.vertexLayer);
+    });
+    var style = { color: "#0a66c2", weight: 3, dashArray: measure.active ? "6 6" : null, fillOpacity: 0.15 };
+    measure.shape = mode === "area" ? L.polygon(measure.points, style) : L.polyline(measure.points, style);
+    measure.shape.addTo(map);
+    $("mVertices").textContent = String(measure.points.length);
+    var min = mode === "area" ? 3 : 2;
+    $("btnMeasureFinish").disabled = !measure.active || measure.points.length < min;
+    $("btnMeasureUndo").disabled = !measure.active || measure.points.length === 0;
+  }
+
+  function startMeasure() {
+    clearMeasure();
+    measure.active = true;
+    document.body.classList.add("measuring");
+    $("measureOut").classList.add("show");
+    $("btnMeasureStart").disabled = true;
+    $("measureMode").disabled = true;
+    setStatus("Click/tap the map to add vertices, then press Finish.", "info");
+    if (window.matchMedia("(max-width: 768px)").matches) collapsePanel(true);
+    redrawMeasure();
+  }
+
+  function stopMeasure() {
+    measure.active = false;
+    document.body.classList.remove("measuring");
+    $("btnMeasureStart").disabled = false;
+    $("measureMode").disabled = false;
+    redrawMeasure();
+  }
+
+  function clearMeasure() {
+    measure.points = [];
+    if (measure.shape) { map.removeLayer(measure.shape); measure.shape = null; }
+    measure.vertexLayer.clearLayers();
+    measure.active = false;
+    document.body.classList.remove("measuring");
+    $("btnMeasureStart").disabled = false;
+    $("btnMeasureFinish").disabled = true;
+    $("btnMeasureUndo").disabled = true;
+    $("measureMode").disabled = false;
+    ["mServer", "mClient", "mDiff"].forEach(function (id) { $(id).textContent = "–"; });
+    $("mVertices").textContent = "0";
+  }
+
+  function finishMeasure() {
+    var mode = $("measureMode").value;
+    stopMeasure();
+    collapsePanel(false);
+    var latlngs = measure.points.slice();
+    var clientValue = mode === "area" ? geodesicArea(latlngs) : geodesicLength(latlngs);
+    var fmt = mode === "area" ? formatArea : formatLength;
+    $("mClient").textContent = fmt(clientValue);
+    $("mServer").textContent = "measuring…";
+    setStatus("Sending geometry to iServer MeasureService…", "info");
+
+    var geometry = mode === "area" ? L.polygon(latlngs) : L.polyline(latlngs);
+    var params = new L.supermap.MeasureParameters(geometry);
+    var service = new L.supermap.MeasureService(SERVICE_URL);
+    var request = mode === "area" ? service.measureArea(params) : service.measureDistance(params);
+
+    withTimeout(request, REQUEST_TIMEOUT_MS)
+      .then(function (sr) {
+        var result = unwrap(sr);
+        var serverValue = mode === "area" ? result.area : result.distance;
+        if (typeof serverValue !== "number" || serverValue < 0) throw new Error("Unexpected measurement value");
+        $("mServer").textContent = fmt(serverValue);
+        var diffPct = clientValue > 0 ? Math.abs(serverValue - clientValue) / clientValue * 100 : 0;
+        $("mDiff").textContent = formatNumber(diffPct, 2) + " %";
+        setStatus("Measurement done. Server vs client difference: " + formatNumber(diffPct, 2) + " %.", "ok");
+      })
+      .catch(function (err) {
+        $("mServer").textContent = "failed";
+        setStatus("Measurement failed: " + err.message, "err");
+      });
+  }
+
+  map.on("click", function (e) {
+    if (!measure.active) return;
+    measure.points.push(e.latlng);
+    redrawMeasure();
+  });
+
+  /* ---------- Panel / tabs (desktop + mobile) ---------- */
+  function collapsePanel(collapse) {
+    var panel = $("panel");
+    panel.classList.toggle("collapsed", collapse);
+    $("panelToggle").setAttribute("aria-expanded", String(!collapse));
+    $("panelToggle").textContent = collapse ? "Show panel" : "Hide panel";
+    setTimeout(function () { map.invalidateSize(); }, 260);
+  }
+
+  $("panelToggle").addEventListener("click", function () {
+    collapsePanel(!$("panel").classList.contains("collapsed"));
+  });
+
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function activateTab(tab) {
+    tabs.forEach(function (t) {
+      var selected = t === tab;
+      t.setAttribute("aria-selected", String(selected));
+      t.tabIndex = selected ? 0 : -1;
+      $(t.getAttribute("aria-controls")).classList.toggle("active", selected);
+    });
+    if (tab.id !== "tab-measure" && measure.active) stopMeasure();
+  }
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener("click", function () { activateTab(tab); });
+    tab.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        var next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+        next.focus();
+        activateTab(next);
+      }
+    });
+  });
+
+  /* ---------- Wiring ---------- */
+  $("btnBounds").addEventListener("click", queryByView);
+  $("btnIndo").addEventListener("click", function () { map.setView([0, 115], 3); });
+  $("btnSql").addEventListener("click", queryBySql);
+  $("sqlInput").addEventListener("keydown", function (e) { if (e.key === "Enter") queryBySql(); });
+  Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (chip) {
+    chip.addEventListener("click", function () { $("sqlInput").value = chip.getAttribute("data-sql"); queryBySql(); });
+  });
+  $("btnMeasureStart").addEventListener("click", startMeasure);
+  $("btnMeasureFinish").addEventListener("click", finishMeasure);
+  $("btnMeasureUndo").addEventListener("click", function () { measure.points.pop(); redrawMeasure(); });
+  $("btnMeasureClear").addEventListener("click", function () { clearMeasure(); setStatus("", ""); });
+  $("measureMode").addEventListener("change", function () { if (measure.points.length) redrawMeasure(); });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && measure.active) { clearMeasure(); setStatus("Measurement cancelled.", "info"); }
+  });
+
+  window.addEventListener("resize", function () { map.invalidateSize(); });
+})();
+</script>
+</body>
+</html>
