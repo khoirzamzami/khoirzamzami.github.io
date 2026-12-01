@@ -278,14 +278,30 @@
     center: [-2.5, 118],
     zoom: 4,
     minZoom: 1,
-    maxZoom: 18,
+    maxZoom: 10, // the World demo dataset is small-scale; deeper zooms add load without detail
     preferCanvas: true,
     tap: true
   });
 
   var baseLayer = new L.supermap.TiledMapLayer(SERVICE_URL);
-  baseLayer.on("tileerror", function () {
-    setStatus("Some map tiles failed to load. The SuperMap demo server may be busy; try again shortly.", "err");
+  // The public demo iServer occasionally rejects tile requests when it is busy.
+  // Retry each failed tile a few times with a growing delay before telling the user.
+  var TILE_MAX_RETRIES = 4;
+  var tileWarningShown = false;
+  baseLayer.on("tileerror", function (e) {
+    var tile = e.tile;
+    var attempt = Number(tile.getAttribute("data-retry") || 0);
+    if (attempt < TILE_MAX_RETRIES) {
+      tile.setAttribute("data-retry", String(attempt + 1));
+      var base = tile.src.replace(/([?&])_retry=\d+/, "$1").replace(/[?&]$/, "");
+      setTimeout(function () {
+        if (!tile.isConnected) return; // tile was discarded after a pan/zoom
+        tile.src = base + (base.indexOf("?") > -1 ? "&" : "?") + "_retry=" + (attempt + 1);
+      }, 1000 * (attempt + 1));
+    } else if (!tileWarningShown && !$("status").textContent) {
+      tileWarningShown = true;
+      setStatus("A few map tiles could not be loaded because SuperMap's public demo server is busy. Pan or zoom slightly to reload them.", "info");
+    }
   });
   baseLayer.addTo(map);
   L.control.scale({ imperial: false }).addTo(map);
